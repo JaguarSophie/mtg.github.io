@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14121c">
+<title>MTG Tracker</title>
+<style>
+:root{
+  --bg:#14121c; --card:#1e1b2b; --card2:#272339; --line:#34304a;
+  --text:#ece9f6; --muted:#9a95b3; --accent:#8b6cff; --accent2:#5ad1a5; --bad:#ff6b7d;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{padding:0 12px calc(84px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+h1{font-size:1.25rem;margin:16px 0 4px}
+h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:22px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+label{display:block;font-size:.85rem;color:var(--muted);margin:0 0 6px}
+select{width:100%;padding:13px 12px;font-size:1rem;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--text);appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 20px) 55%,calc(100% - 14px) 55%;background-size:6px 6px;background-repeat:no-repeat}
+.field+.field{margin-top:14px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{padding:14px 8px;font-size:1rem;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--text);font-weight:600}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.primary{width:100%;padding:16px;font-size:1.05rem;font-weight:700;border:0;border-radius:12px;background:var(--accent2);color:#08281d;margin-top:6px}
+.primary:disabled{opacity:.4}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;background:#100e18ee;backdrop-filter:blur(8px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav .in{display:grid;grid-template-columns:repeat(4,1fr);width:100%;max-width:640px}
+nav a{padding:10px 0 12px;text-align:center;color:var(--muted);text-decoration:none;font-size:.78rem}
+nav a b{display:block;font-size:1.25rem;font-weight:400}
+nav a.on{color:var(--accent)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpi{background:var(--card2);border-radius:10px;padding:10px 6px;text-align:center}
+.kpi b{display:block;font-size:1.3rem}
+.kpi span{font-size:.72rem;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th{font-weight:600;color:var(--muted);text-align:right;font-size:.74rem;padding:4px 4px}
+th:first-child,td:first-child{text-align:left}
+td{padding:8px 4px;border-top:1px solid var(--line);text-align:right;vertical-align:middle}
+tr.click{cursor:pointer}
+.bar{height:6px;background:var(--card2);border-radius:3px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.muted{color:var(--muted)}
+.small{font-size:.8rem}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.match{padding:10px 0;border-top:1px solid var(--line)}
+.match:first-child{border-top:0}
+.match .w{color:var(--accent2);font-weight:700}
+.del{background:none;border:0;color:var(--bad);font-size:1.1rem;padding:6px 10px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom));background:#fff;color:#111;padding:10px 18px;border-radius:20px;font-weight:600;z-index:9;box-shadow:0 4px 20px #0008}
+.toast.err{background:var(--bad);color:#fff}
+.warn{background:#3a2a10;border:1px solid #7a5a1a;color:#ffd48a;border-radius:12px;padding:12px;margin:12px 0;font-size:.9rem}
+.scroll{overflow-x:auto;margin:0 -14px;padding:0 14px}
+.mx{border-collapse:separate;border-spacing:2px;font-size:.72rem;width:auto}
+.mx th{padding:2px;text-align:center;color:var(--muted)}
+.mx td{padding:0;border:0;text-align:center}
+.mx .lbl{position:sticky;left:0;background:var(--card);text-align:left;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis;padding:0 6px 0 0;z-index:1;color:var(--text);font-size:.72rem}
+.mx .c{min-width:34px;height:30px;line-height:30px;border-radius:5px;color:#fff;font-weight:600}
+.mx .c.none{background:var(--card2);color:var(--muted)}
+.mx .c.sel{outline:2px solid #fff}
+.vs{display:flex;align-items:center;justify-content:center;gap:14px;font-size:2rem;font-weight:800;margin:8px 0}
+.vs small{font-size:.8rem;font-weight:400;color:var(--muted);display:block;text-align:center}
+.loading{text-align:center;color:var(--muted);padding:30px}
+</style>
+</head>
+<body>
+
+<!-- ================= KONFIGURATION ================= -->
+<script>
+const CONFIG = {
+  // URL deiner Firebase Realtime Database (ohne Schrägstrich am Ende), siehe README.md
+  DB_URL: "https://DEIN-PROJEKT-default-rtdb.europe-west1.firebasedatabase.app",
+
+  // Die beiden Spieler
+  PLAYERS: ["Spieler 1", "Spieler 2"],
+
+  // Die 16 Decks (Namen hier anpassen)
+  DECKS: [
+    "Deck 1","Deck 2","Deck 3","Deck 4","Deck 5","Deck 6","Deck 7","Deck 8",
+    "Deck 9","Deck 10","Deck 11","Deck 12","Deck 13","Deck 14","Deck 15","Deck 16"
+  ]
+};
+</script>
+<!-- ================================================= -->
+
+<div id="app"><div class="loading">Lade Daten …</div></div>
+<nav><div class="in" id="nav"></div></nav>
+
+<script>
+const P = CONFIG.PLAYERS, D = CONFIG.DECKS;
+const DB = CONFIG.DB_URL.replace(/\/$/, "");
+const notConfigured = DB.includes("DEIN-PROJEKT");
+let matches = [];
+let loaded = false, loadError = null;
+const form = { decks: ["", ""], win: null, dice: null, busy: false };
+const sel = { deck: D[0], a: D[0], b: "" };
+
+const $app = document.getElementById("app");
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = (w, g) => g ? Math.round(w / g * 100) + "%" : "–";
+const col = (w, g) => g ? `hsl(${Math.round(w / g * 120)},55%,36%)` : "";
+
+/* ---------- Daten ---------- */
+async function load() {
+  loadError = null;
+  if (notConfigured) { loaded = true; return; }
+  try {
+    const r = await fetch(`${DB}/matches.json`, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    matches = d ? Object.entries(d).map(([id, m]) => ({ id, ...m })).sort((a, b) => a.ts - b.ts) : [];
+  } catch (e) { loadError = e.message; }
+  loaded = true;
+}
+async function saveMatch() {
+  const m = { ts: Date.now(), decks: [...form.decks], winner: form.win, dice: form.dice };
+  const r = await fetch(`${DB}/matches.json`, { method: "POST", body: JSON.stringify(m) });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const { name } = await r.json();
+  matches.push({ id: name, ...m });
+}
+async function deleteMatch(id) {
+  const r = await fetch(`${DB}/matches/${id}.json`, { method: "DELETE" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  matches = matches.filter(m => m.id !== id);
+}
+function toast(msg, err) {
+  const t = document.createElement("div");
+  t.className = "toast" + (err ? " err" : ""); t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
+}
+
+/* ---------- Statistik-Helfer ---------- */
+// Jede "Seite" eines Spiels: Spieler, Deck, gewonnen?, Würfel gewonnen?
+function sides(list = matches) {
+  const out = [];
+  for (const m of list) for (const p of [0, 1]) {
+    out.push({ p, deck: m.decks[p], opp: m.decks[1 - p], won: m.winner === p, dice: m.dice === p });
+  }
+  return out;
+}
+function agg(arr) {
+  const g = arr.length, w = arr.filter(s => s.won).length;
+  const dg = arr.filter(s => s.dice), dw = dg.filter(s => s.won).length;
+  const ng = arr.filter(s => !s.dice), nw = ng.filter(s => s.won).length;
+  return { g, w, dg: dg.length, dw, ng: ng.length, nw };
+}
+
+/* ---------- Seiten ---------- */
+function viewHome() {
+  const ok = form.decks[0] && form.decks[1] && form.win !== null && form.dice !== null && !form.busy;
+  const opts = i => `<option value="">Deck wählen …</option>` + D.map(d => `<option ${form.decks[i] === d ? "selected" : ""}>${esc(d)}</option>`).join("");
+  const seg = (key) => `<div class="seg">${P.map((n, i) => `<button data-act="${key}" data-i="${i}" class="${form[key] === i ? "on" : ""}">${esc(n)}</button>`).join("")}</div>`;
+  const last = matches.slice(-8).reverse().map(m => `
+    <div class="match row">
+      <div>
+        <div><span class="${m.winner === 0 ? "w" : ""}">${esc(P[0])}</span> (${esc(m.decks[0])}) vs
+             <span class="${m.winner === 1 ? "w" : ""}">${esc(P[1])}</span> (${esc(m.decks[1])})</div>
+        <div class="small muted">Sieg: ${esc(P[m.winner])} · Würfel: ${esc(P[m.dice])} · ${new Date(m.ts).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}</div>
+      </div>
+      <button class="del" data-act="del" data-id="${m.id}" title="Löschen">✕</button>
+    </div>`).join("");
+  return `
+    <h1>Neues Spiel</h1>
+    <div class="card">
+      ${P.map((n, i) => `<div class="field"><label>Deck von ${esc(n)}</label><select data-deck="${i}">${opts(i)}</select></div>`).join("")}
+      <div class="field"><label>Wer hat gewonnen?</label>${seg("win")}</div>
+      <div class="field"><label>Wer hat den Würfelwurf gewonnen?</label>${seg("dice")}</div>
+      <div class="field"><button class="primary" data-act="save" ${ok ? "" : "disabled"}>${form.busy ? "Speichere …" : "Spiel speichern"}</button></div>
+    </div>
+    <h2>Letzte Spiele (${matches.length} gesamt)</h2>
+    <div class="card">${last || `<div class="muted">Noch keine Spiele erfasst.</div>`}</div>`;
+}
+
+function viewPlayers() {
+  const all = sides();
+  return `<h1>Spieler</h1>` + P.map((n, p) => {
+    const mine = all.filter(s => s.p === p), a = agg(mine);
+    const decks = D.map(d => ({ d, ...agg(mine.filter(s => s.deck === d)) })).filter(x => x.g).sort((x, y) => y.g - x.g);
+    return `
+    <h2>${esc(n)}</h2>
+    <div class="card">
+      <div class="kpis">
+        <div class="kpi"><b>${a.g}</b><span>Spiele</span></div>
+        <div class="kpi"><b>${pct(a.w, a.g)}</b><span>Siegquote</span></div>
+        <div class="kpi"><b>${a.w}</b><span>Siege</span></div>
+        <div class="kpi"><b>${pct(a.dg, a.g)}</b><span>Würfel gewonnen</span></div>
+        <div class="kpi"><b>${pct(a.dw, a.dg)}</b><span>Siege nach Würfel-Sieg</span></div>
+        <div class="kpi"><b>${pct(a.nw, a.ng)}</b><span>Siege nach Würfel-Niederlage</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <table>
+        <tr><th>Deck</th><th>Spiele</th><th>Nutzung</th><th>Siegquote</th></tr>
+        ${decks.map(x => `<tr class="click" data-go="deck" data-deck="${esc(x.d)}">
+          <td>${esc(x.d)}</td><td>${x.g}</td>
+          <td>${pct(x.g, a.g)}<div class="bar"><i style="width:${x.g / a.g * 100}%"></i></div></td>
+          <td style="color:${col(x.w, x.g)};font-weight:700">${pct(x.w, x.g)} <span class="muted small">(${x.w}/${x.g})</span></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Keine Daten</td></tr>`}
+      </table>
+    </div>`;
+  }).join("");
+}
+
+function viewDecks() {
+  const all = sides();
+  const d = sel.deck, mine = all.filter(s => s.deck === d), a = agg(mine);
+  const ranking = D.map(x => ({ x, ...agg(all.filter(s => s.deck === x)) })).sort((p, q) => (q.g ? q.w / q.g : -1) - (p.g ? p.w / p.g : -1) || q.g - p.g);
+  return `
+    <h1>Decks</h1>
+    <div class="card">
+      <label>Deck auswählen</label>
+      <select data-sel="deck">${D.map(x => `<option ${x === d ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
+    </div>
+    <div class="card">
+      <div class="kpis">
+        <div class="kpi"><b>${a.g}</b><span>Einsätze</span></div>
+        <div class="kpi"><b>${pct(a.w, a.g)}</b><span>Siegquote</span></div>
+        <div class="kpi"><b>${pct(a.g, all.length)}</b><span>Anteil an allen Einsätzen</span></div>
+        <div class="kpi"><b>${pct(a.dg, a.g)}</b><span>Würfel gewonnen</span></div>
+        <div class="kpi"><b>${pct(a.dw, a.dg)}</b><span>Siege nach Würfel-Sieg</span></div>
+        <div class="kpi"><b>${pct(a.nw, a.ng)}</b><span>Siege nach Würfel-Niederlage</span></div>
+      </div>
+    </div>
+    <h2>Nach Spieler</h2>
+    <div class="card"><table>
+      <tr><th>Spieler</th><th>Einsätze</th><th>Siegquote</th></tr>
+      ${P.map((n, p) => { const x = agg(mine.filter(s => s.p === p)); return `<tr><td>${esc(n)}</td><td>${x.g}</td><td style="color:${col(x.w, x.g)};font-weight:700">${pct(x.w, x.g)} <span class="muted small">(${x.w}/${x.g})</span></td></tr>`; }).join("")}
+    </table></div>
+    <h2>Gegen andere Decks</h2>
+    <div class="card"><table>
+      <tr><th>Gegner</th><th>Spiele</th><th>Siegquote</th></tr>
+      ${D.filter(o => o !== d).map(o => ({ o, ...agg(mine.filter(s => s.opp === o)) })).filter(x => x.g).sort((p, q) => q.g - p.g).map(x =>
+        `<tr class="click" data-go="h2h" data-a="${esc(d)}" data-b="${esc(x.o)}"><td>${esc(x.o)}</td><td>${x.g}</td><td style="color:${col(x.w, x.g)};font-weight:700">${pct(x.w, x.g)} <span class="muted small">(${x.w}/${x.g})</span></td></tr>`).join("") || `<tr><td colspan="3" class="muted">Keine Daten</td></tr>`}
+    </table></div>
+    <h2>Ranking aller Decks</h2>
+    <div class="card"><table>
+      <tr><th>Deck</th><th>Einsätze</th><th>Siegquote</th></tr>
+      ${ranking.map(r => `<tr class="click" data-go="deck" data-deck="${esc(r.x)}"><td>${esc(r.x)}</td><td>${r.g}</td><td style="color:${col(r.w, r.g)};font-weight:700">${pct(r.w, r.g)}</td></tr>`).join("")}
+    </table></div>`;
+}
+
+function viewH2H() {
+  const all = sides();
+  const rec = (x, y) => agg(all.filter(s => s.deck === x && s.opp === y));
+  const A = sel.a, B = sel.b;
+  const opt = (v, withAll) => (withAll ? `<option value="">— alle Gegner —</option>` : "") + D.map(x => `<option ${x === v ? "selected" : ""}>${esc(x)}</option>`).join("");
+  let detail;
+  if (B) {
+    const x = rec(A, B), mirror = A === B;
+    detail = `<div class="card">
+      <div class="vs"><div>${mirror ? x.g / 2 : x.w}<small>${esc(A)}</small></div><span class="muted">:</span><div>${mirror ? x.g / 2 : rec(B, A).w}<small>${esc(B)}</small></div></div>
+      <div class="kpis" style="grid-template-columns:1fr 1fr">
+        <div class="kpi"><b>${mirror ? x.g / 2 : x.g}</b><span>Spiele</span></div>
+        <div class="kpi"><b>${mirror ? "–" : pct(x.w, x.g)}</b><span>Siegquote ${esc(A)}</span></div>
+      </div></div>`;
+  } else {
+    detail = `<div class="card"><table><tr><th>Gegner</th><th>Spiele</th><th>Siegquote ${esc(A)}</th></tr>
+      ${D.map(o => ({ o, ...rec(A, o) })).filter(x => x.g).sort((p, q) => q.g - p.g).map(x =>
+        `<tr class="click" data-go="h2h" data-a="${esc(A)}" data-b="${esc(x.o)}"><td>${esc(x.o)}</td><td>${x.g}</td><td style="color:${col(x.w, x.g)};font-weight:700">${x.o === A ? "Spiegel" : pct(x.w, x.g) + ` <span class="muted small">(${x.w}/${x.g})</span>`}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">Keine Daten</td></tr>`}
+    </table></div>`;
+  }
+  const matrix = `<div class="card"><div class="scroll"><table class="mx">
+    <tr><th></th>${D.map((_, i) => `<th>${i + 1}</th>`).join("")}</tr>
+    ${D.map((r, i) => `<tr><td class="lbl">${i + 1} ${esc(r)}</td>${D.map(c => {
+      if (r === c) return `<td><div class="c none">·</div></td>`;
+      const x = rec(r, c);
+      return `<td><div class="c ${x.g ? "" : "none"} ${r === A && c === B ? "sel" : ""}" style="${x.g ? `background:${col(x.w, x.g)}` : ""}" data-go="h2h" data-a="${esc(r)}" data-b="${esc(c)}">${x.g ? Math.round(x.w / x.g * 100) : ""}</div></td>`;
+    }).join("")}</tr>`).join("")}
+  </table></div><div class="small muted" style="margin-top:8px">Siegquote in % der Zeilen-Deck gegen das Spalten-Deck. Feld antippen für Details.</div></div>`;
+  return `
+    <h1>Head to Head</h1>
+    <div class="card">
+      <div class="field"><label>Deck A</label><select data-sel="a">${opt(A)}</select></div>
+      <div class="field"><label>Deck B</label><select data-sel="b">${opt(B, true)}</select></div>
+    </div>
+    ${detail}
+    <h2>Matrix aller Decks</h2>
+    ${matrix}`;
+}
+
+/* ---------- Routing & Rendering ---------- */
+const ROUTES = { home: ["Spiel", "⚔️", viewHome], players: ["Spieler", "👤", viewPlayers], decks: ["Decks", "🃏", viewDecks], h2h: ["Duelle", "🆚", viewH2H] };
+const route = () => (location.hash.slice(1) in ROUTES ? location.hash.slice(1) : "home");
+
+function render() {
+  const r = route();
+  document.getElementById("nav").innerHTML = Object.entries(ROUTES).map(([k, [n, i]]) => `<a href="#${k}" class="${k === r ? "on" : ""}"><b>${i}</b>${n}</a>`).join("");
+  let banner = "";
+  if (notConfigured) banner = `<div class="warn"><b>Datenbank nicht eingerichtet.</b> Trage die Firebase-URL in <code>index.html</code> (CONFIG.DB_URL) ein, siehe README.md.</div>`;
+  else if (loadError) banner = `<div class="warn"><b>Daten konnten nicht geladen werden</b> (${esc(loadError)}). <a href="#" data-act="reload" style="color:inherit">Erneut versuchen</a></div>`;
+  const y = scrollY;
+  $app.innerHTML = banner + (loaded ? ROUTES[r][2]() : `<div class="loading">Lade Daten …</div>`);
+  scrollTo(0, y);
+}
+
+document.addEventListener("click", async e => {
+  const el = e.target.closest("[data-act],[data-go]");
+  if (!el) return;
+  const { act, go } = el.dataset;
+  if (go === "deck") { sel.deck = el.dataset.deck; location.hash = "decks"; render(); return; }
+  if (go === "h2h") { sel.a = el.dataset.a; sel.b = el.dataset.b; location.hash = "h2h"; render(); return; }
+  if (act === "win" || act === "dice") { form[act] = +el.dataset.i; render(); }
+  else if (act === "reload") { e.preventDefault(); await load(); render(); }
+  else if (act === "save") {
+    form.busy = true; render();
+    try { await saveMatch(); form.win = null; form.dice = null; toast("Spiel gespeichert ✓"); }
+    catch (err) { toast("Fehler beim Speichern: " + err.message, true); }
+    form.busy = false; render();
+  } else if (act === "del") {
+    if (!confirm("Dieses Spiel wirklich löschen?")) return;
+    try { await deleteMatch(el.dataset.id); toast("Gelöscht"); } catch (err) { toast("Fehler: " + err.message, true); }
+    render();
+  }
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.deck !== undefined) form.decks[+t.dataset.deck] = t.value;
+  else if (t.dataset.sel) { sel[t.dataset.sel] = t.value; render(); }
+  else return;
+  if (t.dataset.deck !== undefined) render();
+});
+addEventListener("hashchange", async () => { render(); if (!notConfigured) { await load(); render(); } });
+
+render();
+load().then(render);
+</script>
+</body>
+</html>
